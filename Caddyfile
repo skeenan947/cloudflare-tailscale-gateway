@@ -51,12 +51,14 @@ http://:8079 {
 	respond "ok" 200
 }
 
-# ---- admin: https://admin.<tailnet>.ts.net -> https://{$ADMIN_UPSTREAM} ----
+# ---- first app: https://<ADMIN_SERVICE>.<tailnet>.ts.net -> https://{$ADMIN_UPSTREAM} ----
+# ADMIN_SERVICE (default "admin") must match the name in GATEWAY_SERVICES.
+# Client cert: /certs/admin.crt + /certs/admin.key
 http://:8081 {
-	import cf_mtls_upstream {$ADMIN_UPSTREAM} admin admin.{$TS_TAILNET}
+	import cf_mtls_upstream {$ADMIN_UPSTREAM} admin {$ADMIN_SERVICE:admin}.{$TS_TAILNET}
 }
 http://:9081 {
-	import ts_short_redirect admin
+	import ts_short_redirect {$ADMIN_SERVICE:admin}
 }
 
 # ---- more apps: copy the pair above, e.g. ----

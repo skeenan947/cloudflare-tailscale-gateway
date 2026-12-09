@@ -38,6 +38,7 @@ Config (`.env`):
 | `TS_TAILNET` | required | e.g. `tail1234.ts.net` |
 | `GATEWAY_SERVICES` | required | `"admin:8081 grafana:8082"` |
 | `<NAME>_UPSTREAM` | | referenced by the Caddyfile |
+| `ADMIN_SERVICE` | `admin` | Service name of the first Caddyfile site pair |
 | `TS_HOSTNAME` | `cf-gateway` | |
 | `TS_TAGS` | `tag:gateway` | |
 | `GATEWAY_UID` / `GATEWAY_GID` | `1000` | must own `certs/`, `secrets/`, `state/` |
