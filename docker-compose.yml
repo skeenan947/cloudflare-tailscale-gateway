@@ -1,0 +1,39 @@
+# Production launch file. No published ports: the only way in is the tailnet.
+name: cf-tailscale-gateway
+
+services:
+  gateway:
+    build: .
+    image: cf-tailscale-gateway:local
+    restart: unless-stopped
+    init: true
+    env_file: .env
+    # Runs as your user so it can read 0600 key/secret files you own.
+    user: "${GATEWAY_UID:-1000}:${GATEWAY_GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp
+    volumes:
+      - ./state:/var/lib/tailscale
+      - ./certs:/certs:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    secrets:
+      - ts_authkey
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD-SHELL", "tailscale --socket=/tmp/tailscale/tailscaled.sock status --peers=false >/dev/null && wget -q -O /dev/null http://127.0.0.1:8079/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+secrets:
+  ts_authkey:
+    file: ./secrets/ts_authkey

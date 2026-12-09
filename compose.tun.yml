@@ -1,0 +1,11 @@
+# Optional fallback if Tailscale Services do not work in userspace mode:
+#   docker compose -f docker-compose.yml -f compose.tun.yml up -d
+# Kernel networking needs root, NET_ADMIN and /dev/net/tun.
+services:
+  gateway:
+    user: "0:0"
+    environment:
+      TS_USERSPACE: "false"
+    cap_add: [NET_ADMIN, NET_RAW]
+    devices:
+      - /dev/net/tun:/dev/net/tun

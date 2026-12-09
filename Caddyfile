@@ -1,0 +1,69 @@
+# Caddy only listens on 127.0.0.1. Tailscale Serve terminates TLS for
+# https://<svc>.<tailnet>.ts.net and forwards plain HTTP here.
+#
+# Per app (must match GATEWAY_SERVICES="<name>:<port>"):
+#   http://:<port>          reverse proxy to the real Cloudflare hostname with
+#                           a Cloudflare-issued mTLS client certificate
+#   http://:<port + 1000>   redirect for the short name http://<name>
+#
+# Env placeholders are filled from .env. Nothing owner-specific lives here.
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# tailscale serve connects from loopback and sets X-Forwarded-For.
+		trusted_proxies static 127.0.0.1/32 ::1/128
+	}
+}
+
+# args: <upstream host> <cert basename in /certs> <public tailnet name>
+(cf_mtls_upstream) {
+	bind 127.0.0.1
+	reverse_proxy https://{args[0]} {
+		# Do not leak tailnet identity headers to the internet.
+		header_up -Tailscale-User-Login
+		header_up -Tailscale-User-Name
+		header_up -Tailscale-User-Profile-Pic
+		header_up -Tailscale-Headers-Info
+		header_up -Tailscale-App-Capabilities
+		# Keep absolute redirects to the app's own host on the tailnet name;
+		# a browser following them off the tailnet would hit the WAF block.
+		header_down Location ^https://{args[0]}(:443)?/ https://{args[2]}/
+		transport http {
+			tls_client_auth /certs/{args[1]}.crt /certs/{args[1]}.key
+			tls_server_name {args[0]}
+		}
+	}
+}
+
+# args: <service name>
+(ts_short_redirect) {
+	bind 127.0.0.1
+	redir https://{args[0]}.{$TS_TAILNET}{uri} 308
+}
+
+# Health endpoint for the container healthcheck.
+http://:8079 {
+	bind 127.0.0.1
+	respond "ok" 200
+}
+
+# ---- first app: https://<ADMIN_SERVICE>.<tailnet>.ts.net -> https://{$ADMIN_UPSTREAM} ----
+# ADMIN_SERVICE (default "admin") must match the name in GATEWAY_SERVICES.
+# Client cert: /certs/admin.crt + /certs/admin.key
+http://:8081 {
+	import cf_mtls_upstream {$ADMIN_UPSTREAM} admin {$ADMIN_SERVICE:admin}.{$TS_TAILNET}
+}
+http://:9081 {
+	import ts_short_redirect {$ADMIN_SERVICE:admin}
+}
+
+# ---- more apps: copy the pair above, e.g. ----
+# http://:8082 {
+# 	import cf_mtls_upstream {$GRAFANA_UPSTREAM} grafana grafana.{$TS_TAILNET}
+# }
+# http://:9082 {
+# 	import ts_short_redirect grafana
+# }
+# To share one client certificate, pass the same cert basename (e.g. "client").
