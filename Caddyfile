@@ -7,7 +7,6 @@
 #   http://:<port + 1000>   redirect for the short name http://<name>
 #
 # Env placeholders are filled from .env. Nothing owner-specific lives here.
-
 {
 	admin off
 	persist_config off
@@ -22,7 +21,6 @@
 (cf_mtls_upstream) {
 	bind 127.0.0.1
 	reverse_proxy https://{args[0]} {
-		header_up Host {upstream_hostport}
 		# Do not leak tailnet identity headers to the internet.
 		header_up -Tailscale-User-Login
 		header_up -Tailscale-User-Name
