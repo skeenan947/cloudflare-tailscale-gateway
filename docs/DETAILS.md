@@ -20,7 +20,7 @@ tailnet device -> https://admin.<tailnet>.ts.net (Tailscale Service svc:admin)
 | `Caddyfile` | per app: mTLS reverse proxy (port `P`) + short-name redirect (port `P+1000`); env placeholders only |
 | `docker-compose.yml` | production launch: non-root, read-only root fs, caps dropped, no published ports |
 | `compose.tun.yml` | fallback to kernel (TUN) networking |
-| `.github/workflows/ci.yml` | build, shellcheck, `caddy validate`, `docker compose config` |
+| `.github/workflows/ci.yml` | shellcheck, build, `caddy validate`, `docker compose config`, then push to `ghcr.io/<owner>/<repo>:<branch>` (`/` becomes `-`); fork PRs are not pushed |
 
 Entrypoint behavior:
 

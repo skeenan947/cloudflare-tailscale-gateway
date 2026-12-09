@@ -65,6 +65,8 @@ If the app's auth checks allowed origins (Clerk, for example), add `https://admi
 docker compose up -d --build
 ```
 
+Or skip the build: CI publishes `ghcr.io/skeenan947/cloudflare-tailscale-gateway:main` (and `:<branch>` for PRs). Set that as `image:` and remove `build:` in `docker-compose.yml`.
+
 Approve the host under Services > `admin` if it is not auto-approved. Then open `https://admin.<tailnet>.ts.net` from a tailnet device, and confirm the real hostname shows a Cloudflare block page off the tailnet.
 
 ## Adding an app

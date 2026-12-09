@@ -1,5 +1,10 @@
 name: ci
 
+# Builds and checks the image on every push to main and every PR.
+# Pushes to ghcr.io/<owner>/<repo>:<branch> (slashes become "-") for PRs
+# opened from a branch of this repo, and :main for pushes to main.
+# PRs from forks are built and checked but never pushed.
+
 on:
   push:
     branches: [main]
@@ -11,6 +16,9 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -19,8 +27,23 @@ jobs:
       - name: Shellcheck entrypoint
         run: shellcheck entrypoint.sh
 
+      - name: Image name and tag
+        id: meta
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag=$(printf '%s' "$BRANCH" | tr '/' '-' | tr -c 'A-Za-z0-9_.-' '-' | cut -c1-128)
+          echo "image=$image" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "Image: $image:$tag"
+
       - name: Build image
-        run: docker build -t cf-tailscale-gateway:ci .
+        run: |
+          docker build \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            -t "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" .
 
       - name: Validate Caddyfile with dummy env and certs
         run: |
@@ -34,7 +57,7 @@ jobs:
             -e ADMIN_UPSTREAM=admin.example.com \
             -v "$RUNNER_TEMP/certs:/certs:ro" \
             -v "$GITHUB_WORKSPACE/Caddyfile:/etc/caddy/Caddyfile:ro" \
-            --entrypoint caddy cf-tailscale-gateway:ci \
+            --entrypoint caddy "${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}" \
             validate --config /etc/caddy/Caddyfile --adapter caddyfile
 
       - name: Compose config
@@ -42,3 +65,13 @@ jobs:
           cp .env.example .env
           mkdir -p secrets && touch secrets/ts_authkey
           docker compose config --quiet
+
+      - name: Push to GHCR
+        if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REF: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.tag }}
+        run: |
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$REF"
+          docker logout ghcr.io
