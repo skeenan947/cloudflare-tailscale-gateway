@@ -1,0 +1,44 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Shellcheck entrypoint
+        run: shellcheck entrypoint.sh
+
+      - name: Build image
+        run: docker build -t cf-tailscale-gateway:ci .
+
+      - name: Validate Caddyfile with dummy env and certs
+        run: |
+          mkdir -p "$RUNNER_TEMP/certs"
+          cd "$RUNNER_TEMP/certs"
+          openssl ecparam -name prime256v1 -genkey -noout -out admin.key
+          openssl req -new -x509 -key admin.key -days 1 -subj "/CN=ci" -out admin.crt
+          chmod 644 admin.key admin.crt
+          docker run --rm --read-only --tmpfs /tmp --user 1000:1000 \
+            -e TS_TAILNET=tail0000.ts.net \
+            -e ADMIN_UPSTREAM=admin.example.com \
+            -v "$RUNNER_TEMP/certs:/certs:ro" \
+            -v "$GITHUB_WORKSPACE/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            --entrypoint caddy cf-tailscale-gateway:ci \
+            validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
+      - name: Compose config
+        run: |
+          cp .env.example .env
+          mkdir -p secrets && touch secrets/ts_authkey
+          docker compose config --quiet
